@@ -18,6 +18,51 @@ function render(){let subtotal=items.reduce((a,x)=>a+x.qty*x.rate,0),discount=nu
 $('add').onclick=()=>{let desc=$('desc').value.trim(),qty=num($('qty').value),rate=num($('rate').value);if(!desc||qty<1||$('rate').value===''){toast('Enter a description, quantity and rate');return}items.push({desc,qty,rate});$('desc').value='';$('qty').value='1';$('rate').value='';render()};
 ['business','customer','number','date','property','notes','discount','tax'].forEach(id=>$(id).oninput=render);
 $('theme').onclick=()=>{document.body.classList.toggle('dark');localStorage.setItem('chp-theme',document.body.classList.contains('dark')?'dark':'light')};if(localStorage.getItem('chp-theme')==='dark')document.body.classList.add('dark');
-$('export').onclick=()=>{if(!window.jspdf?.jsPDF){toast('PDF library unavailable — check internet');return}let {jsPDF}=window.jspdf,d=new jsPDF({unit:'mm',format:'a4'}),subtotal=items.reduce((a,x)=>a+x.qty*x.rate,0),discount=num($('discount').value),tax=num($('tax').value),total=Math.max(0,subtotal-discount+tax);d.setFillColor(15,61,46);d.rect(14,14,7,7,'F');d.setFont('helvetica','bold');d.setFontSize(10);d.setTextColor(26,29,26);d.text(($('business').value||'YOUR BUSINESS').toUpperCase(),25,19);d.setFont('times','normal');d.setFontSize(27);d.text('Invoice',14,37);d.setFont('helvetica','normal');d.setFontSize(8);d.setTextColor(100,106,100);d.text('Invoice no: '+($('number').value||'INV-001'),196,19,{align:'right'});d.text('Issue date: '+($('date').value||'—'),196,25,{align:'right'});d.setTextColor(26,29,26);d.text('BILL TO: '+($('customer').value||'Customer'),14,53);d.text('Property / service: '+($('property').value||'—'),14,60);if($('notes').value)d.text(d.splitTextToSize($('notes').value,175),14,67);d.autoTable({startY:78,head:[['DESCRIPTION','QTY','RATE','AMOUNT']],body:items.map(x=>[x.desc,String(x.qty),money(x.rate),money(x.qty*x.rate)]),theme:'striped',styles:{fontSize:9,cellPadding:4},headStyles:{fillColor:[15,61,46]},columnStyles:{1:{halign:'right'},2:{halign:'right'},3:{halign:'right'}}});d.autoTable({startY:d.lastAutoTable.finalY+8,body:[['Subtotal',money(subtotal)],['Discount','− '+money(discount)],['Tax / extra charge',money(tax)],['TOTAL DUE',money(total)]],theme:'plain',styles:{fontSize:9,cellPadding:3},columnStyles:{0:{cellWidth:130},1:{halign:'right'}},didParseCell:x=>{if(x.row.index===3)x.cell.styles.fontStyle='bold'}});d.save(($('number').value||'invoice')+'.pdf');toast('Invoice PDF downloaded')};
+$('export').onclick=()=>{
+ if(!window.jspdf?.jsPDF){toast('PDF library unavailable — check internet');return}
+ if(!items.length){toast('Add at least one bill item first');return}
+ const {jsPDF}=window.jspdf;
+ const d=new jsPDF({unit:'mm',format:'a4'});
+ const pageW=210, left=16, right=194;
+ const subtotal=items.reduce((a,x)=>a+x.qty*x.rate,0);
+ const discount=num($('discount').value),tax=num($('tax').value);
+ const total=Math.max(0,subtotal-discount+tax);
+ const fmt=v=>'INR '+new Intl.NumberFormat('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v);
+ const clean=v=>String(v||'').replace(/[^\x20-\x7E]/g,' ').trim();
+ const business=clean($('business').value)||'YOUR BUSINESS';
+ const customer=clean($('customer').value)||'Customer';
+ const invoiceNo=clean($('number').value)||'INV-001';
+ const issueDate=clean($('date').value)||'—';
+ const property=clean($('property').value)||'—';
+ const notes=clean($('notes').value);
+ d.setFillColor(15,61,46);d.rect(0,0,pageW,5,'F');
+ d.setTextColor(15,61,46);d.setFont('helvetica','bold');d.setFontSize(10);
+ d.text(business.toUpperCase().slice(0,54),left,19);
+ d.setTextColor(26,29,26);d.setFont('times','normal');d.setFontSize(31);d.text('INVOICE',left,39);
+ d.setFont('helvetica','normal');d.setFontSize(8);d.setTextColor(100,106,100);
+ d.text('INVOICE NUMBER',right,17,{align:'right'});d.setFont('helvetica','bold');d.setTextColor(26,29,26);d.setFontSize(10);d.text(invoiceNo,right,23,{align:'right'});
+ d.setFont('helvetica','normal');d.setFontSize(8);d.setTextColor(100,106,100);d.text('ISSUE DATE',right,32,{align:'right'});d.setFont('helvetica','bold');d.setTextColor(26,29,26);d.setFontSize(9);d.text(issueDate,right,38,{align:'right'});
+ d.setDrawColor(232,226,217);d.line(left,48,right,48);
+ d.setFont('helvetica','bold');d.setFontSize(8);d.setTextColor(100,106,100);d.text('BILLED TO',left,59);d.text('SERVICE / PROPERTY',110,59);
+ d.setFont('helvetica','bold');d.setFontSize(11);d.setTextColor(26,29,26);d.text(d.splitTextToSize(customer,82),left,67);d.text(d.splitTextToSize(property,82),110,67);
+ if(notes){d.setFont('helvetica','normal');d.setFontSize(8);d.setTextColor(100,106,100);d.text(d.splitTextToSize('Reference / notes: '+notes,178),left,80)}
+ const tableY=notes?91:84;
+ d.autoTable({startY:tableY,head:[['DESCRIPTION','QTY','UNIT PRICE','AMOUNT']],body:items.map(x=>[clean(x.desc),String(x.qty),fmt(x.rate),fmt(x.qty*x.rate)]),theme:'plain',margin:{left,right:16},styles:{font:'helvetica',fontSize:8.5,textColor:[45,50,46],cellPadding:{top:5,bottom:5,left:3,right:3},lineColor:[232,226,217],lineWidth:{bottom:.2}},headStyles:{fillColor:[15,61,46],textColor:[255,255,255],fontStyle:'bold',fontSize:8,cellPadding:4},alternateRowStyles:{fillColor:[248,247,244]},columnStyles:{0:{cellWidth:91},1:{cellWidth:16,halign:'right'},2:{cellWidth:35,halign:'right'},3:{cellWidth:36,halign:'right'}},});
+ let y=d.lastAutoTable.finalY+12;
+ if(y>220){d.addPage();y=24}
+ const totals=[['Subtotal',fmt(subtotal)],['Discount','- '+fmt(discount)],['Tax / additional charges',fmt(tax)]];
+ d.setFont('helvetica','normal');d.setFontSize(9);d.setTextColor(100,106,100);
+ totals.forEach((row,i)=>{d.text(row[0],126,y+i*8);d.setTextColor(26,29,26);d.text(row[1],right,y+i*8,{align:'right'});d.setTextColor(100,106,100)});
+ y+=totals.length*8+3;
+ d.setFillColor(244,247,243);d.roundedRect(119,y-5,75,20,2,2,'F');
+ d.setFont('helvetica','bold');d.setFontSize(9);d.setTextColor(15,61,46);d.text('TOTAL DUE',125,y+3);
+ d.setFontSize(11);d.text(fmt(total),right-2,y+3,{align:'right'});
+ d.setDrawColor(232,226,217);d.line(left,270,right,270);
+ d.setFont('times','italic');d.setFontSize(13);d.setTextColor(26,29,26);d.text('Thank you for your business.',left,280);
+ d.setFont('helvetica','normal');d.setFontSize(7);d.setTextColor(120,126,120);d.text('Issued by '+business.slice(0,60),left,286);
+ d.setFontSize(7);d.text('CoHostPayout  |  Customer invoice',right,286,{align:'right'});
+ d.save((invoiceNo.replace(/[^a-zA-Z0-9_-]/g,'_')||'invoice')+'.pdf');
+ toast('Professional invoice PDF downloaded');
+};
 render();
 </script></body></html>
